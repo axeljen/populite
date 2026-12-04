@@ -24,6 +24,28 @@ conda create -n populite numpy bcftools
 conda activate populite
 
 ```
+
+### Build and install the conda package
+
+From the repository root, build the local recipe and install the resulting
+package:
+
+```bash
+conda install -n base -c conda-forge conda-build
+conda build recipe --override-channels -c conda-forge -c bioconda
+conda create -n populite --override-channels -c local -c conda-forge -c bioconda populite
+conda activate populite
+populite --help
+```
+
+The package installs the `populite` command and includes Python, NumPy, and
+bcftools as dependencies. Use `populite` instead of `./populite.py` in the
+examples below. The recipe uses the local checkout as its source and assigns
+the initial package version `0.1.0`; it does not publish to a conda channel.
+Before submitting to Bioconda, choose a project license, create a versioned
+release, and replace `source.path` with the release archive URL and SHA-256
+checksum.
+
 ## Usage
 
 ```bash
@@ -85,6 +107,17 @@ For example, to calculate all statistics in 50 kb windows on two chromosomes:
     --stats pi het dxy fst watterson_theta tajima_d \
     --out results
 ```
+
+### FST site counts
+
+`fst_windows.tsv` includes `n_sites` before `fst`: the number of SNP records
+passing the existing Weir-Cockerham eligibility checks after masking. Sites
+must be biallelic across the selected samples, have called alleles in both
+populations of the pair, and meet the estimator's sample-size requirements.
+This is not the number of callable bases or the physical window length.
+Windows without eligible SNPs report `n_sites=0` and `fst=NA`.
+`fst_genomewide.tsv` reports the sum of these counts for each population pair.
+FST estimates and the other statistics' output columns are unchanged.
 
 ## Why populite?
 

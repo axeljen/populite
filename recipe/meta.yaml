@@ -1,0 +1,29 @@
+{% set version = "0.1.0" %}
+
+package:
+  name: populite
+  version: {{ version }}
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: python
+
+requirements:
+  host:
+    - python >=3.8
+  run:
+    - python >=3.8
+    - numpy
+    - bcftools
+
+test:
+  commands:
+    - populite --help
+    - bcftools --version
+
+about:
+  home: https://github.com/axeljen/populite
+  summary: Population genetic statistics from SNP data and callable-region masks

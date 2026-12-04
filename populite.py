@@ -459,6 +459,7 @@ def main():
     gw_wc_a = {pair: 0.0 for pair in pairs}
     gw_wc_b = {pair: 0.0 for pair in pairs}
     gw_wc_c = {pair: 0.0 for pair in pairs}
+    gw_wc_sites = {pair: 0 for pair in pairs}
 
     fpi = open(f"{args.out}.pi_windows.tsv", "w") if "pi" in stats else None
     fhet = open(f"{args.out}.het_windows.tsv", "w") if "het" in stats else None
@@ -473,7 +474,7 @@ def main():
     if fdxy:
         fdxy.write("chrom\tstart\tend\tpop1\tpop2\tdiffs\tcomparisons\tdxy\n")
     if ffst:
-        ffst.write("chrom\tstart\tend\tpop1\tpop2\tfst\n")
+        ffst.write("chrom\tstart\tend\tpop1\tpop2\tn_sites\tfst\n")
     if ftheta:
         ftheta.write("chrom\tstart\tend\tpop\tmutations\tcallable_sites\twatterson_theta\n")
     if ftajima:
@@ -517,6 +518,7 @@ def main():
         wc_a = {pair: np.zeros(nwin) for pair in pairs}
         wc_b = {pair: np.zeros(nwin) for pair in pairs}
         wc_c = {pair: np.zeros(nwin) for pair in pairs}
+        wc_sites = {pair: np.zeros(nwin, dtype=np.int64) for pair in pairs}
         for p1, p2 in pairs:
             for j in pop_members[p1]:
                 for k in pop_members[p2]:
@@ -588,8 +590,9 @@ def main():
                 dxy_comp[(p1, p2)] += np.bincount(
                     win, weights=cross_comp - mask_comp, minlength=nwin)
                 if "fst" in stats:
-                    a_site, b_site, c_site, _ = wc_fst_components(
+                    a_site, b_site, c_site, valid = wc_fst_components(
                         G, pop_members[p1], pop_members[p2], max_allele)
+                    wc_sites[(p1, p2)] += np.bincount(win[valid], minlength=nwin)
                     wc_a[(p1, p2)] += np.bincount(
                         win, weights=a_site, minlength=nwin)
                     wc_b[(p1, p2)] += np.bincount(
@@ -633,7 +636,8 @@ def main():
                     fdxy.write(f"{chrom}\t{ws}\t{we}\t{p1}\t{p2}\t"
                                f"{dxy_diffs[(p1, p2)][w]:.0f}\t{c:.0f}\t{fmt(dxy)}\n")
                 if ffst:
-                    ffst.write(f"{chrom}\t{ws}\t{we}\t{p1}\t{p2}\t{fmt(fst)}\n")
+                    ffst.write(f"{chrom}\t{ws}\t{we}\t{p1}\t{p2}\t"
+                               f"{wc_sites[(p1, p2)][w]}\t{fmt(fst)}\n")
 
         for p in pop_names:
             gw_diffs[p] += diffs[p].sum()
@@ -652,6 +656,7 @@ def main():
             gw_wc_a[pair] += wc_a[pair].sum()
             gw_wc_b[pair] += wc_b[pair].sum()
             gw_wc_c[pair] += wc_c[pair].sum()
+            gw_wc_sites[pair] += int(wc_sites[pair].sum())
 
     for fh in (fpi, fhet, fdxy, ffst, ftheta, ftajima):
         if fh:
@@ -701,13 +706,13 @@ def main():
                 fh.write(f"{p1}\t{p2}\t{gw_dxy_diffs[(p1, p2)]:.0f}\t{c:.0f}\t{fmt(dxy)}\n")
     if "fst" in stats:
         with open(f"{args.out}.fst_genomewide.tsv", "w") as fh:
-            fh.write("pop1\tpop2\tfst\n")
+            fh.write("pop1\tpop2\tn_sites\tfst\n")
             for p1, p2 in pairs:
                 c = gw_dxy_comp[(p1, p2)]
                 dxy = gw_dxy_diffs[(p1, p2)] / c if c > 0 else None
                 wc_den = gw_wc_a[(p1, p2)] + gw_wc_b[(p1, p2)] + gw_wc_c[(p1, p2)]
                 fst = gw_wc_a[(p1, p2)] / wc_den if wc_den > 0 else None
-                fh.write(f"{p1}\t{p2}\t{fmt(fst)}\n")
+                fh.write(f"{p1}\t{p2}\t{gw_wc_sites[(p1, p2)]}\t{fmt(fst)}\n")
 
     print("Done.", file=sys.stderr)
 
