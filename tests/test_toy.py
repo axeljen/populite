@@ -5,6 +5,7 @@ per-base implementation. Run: python tests/test_toy.py
 """
 
 import os
+import csv
 import random
 import subprocess
 import sys
@@ -172,6 +173,55 @@ def brute_force(masks, variants):
     return pi_win, het_win, dxy_win, theta_win, tajima_win
 
 
+def check_fst_sites(d):
+    """Check eligible SNP counts, excluded records, and empty windows."""
+    vcf = os.path.join(d, "fst.vcf")
+    records = [
+        (1, "C", ["0/0", "0/0", "1/1", "1/1"]),
+        (2, "C", ["0/1", "0/0", "0/1", "1/1"]),
+        (3, "C", ["0/0", "0/0", "0/0", "0/0"]),
+        (4, "C", ["0/0", "0/0", "./.", "./."]),
+        (5, "C", ["0/0", "./.", "1/1", "./."]),
+        (6, "C,G", ["0/1", "0/0", "2/2", "1/1"]),
+        (7, "C", ["0/0", "0/0", "1/1", "1/1"]),
+        (11, "C", ["0/0", "0/0", "1/1", "1/1"]),
+        (12, "C", ["./.", "./.", "./.", "./."]),
+    ]
+    with open(vcf, "w") as fh:
+        fh.write('##fileformat=VCFv4.2\n##contig=<ID=chr1,length=25>\n'
+                 '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+                 '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\tc\td\n')
+        for pos, alt, genotypes in records:
+            fh.write(f"chr1\t{pos}\t.\tA\t{alt}\t.\tPASS\t.\tGT\t"
+                     + "\t".join(genotypes) + "\n")
+    subprocess.run(["bcftools", "view", "-Oz", "-o", vcf + ".gz", vcf], check=True)
+    subprocess.run(["bcftools", "index", "-t", vcf + ".gz"], check=True)
+    bed = os.path.join(d, "fst.bed")
+    with open(bed, "w") as fh:
+        fh.write("chr1\t0\t6\nchr1\t7\t25\n")
+    masks = os.path.join(d, "fst_masks.tsv")
+    pops = os.path.join(d, "fst_pops.tsv")
+    with open(masks, "w") as mf, open(pops, "w") as pf:
+        for sample, pop in zip("abcd", "AABB"):
+            mf.write(f"{sample}\t{bed}\n")
+            pf.write(f"{sample}\t{pop}\n")
+    for chunk_size in (1, 37):
+        out = os.path.join(d, f"fst_{chunk_size}")
+        subprocess.run([sys.executable, TOOL, "--vcf", vcf + ".gz",
+                        "--masks", masks, "--pops", pops, "--window-size", "10",
+                        "--chunk-size", str(chunk_size), "--stats", "fst",
+                        "--out", out], check=True)
+        with open(out + ".fst_windows.tsv") as fh:
+            rows = list(csv.DictReader(fh, delimiter="\t"))
+        assert [(int(row["start"]), int(row["end"]), int(row["n_sites"]))
+                for row in rows] == [(0, 10, 2), (10, 20, 1), (20, 25, 0)], rows
+        assert rows[1]["fst"] == "1", rows
+        assert rows[2]["fst"] == "NA", rows
+        with open(out + ".fst_genomewide.tsv") as fh:
+            genomewide = list(csv.DictReader(fh, delimiter="\t"))
+        assert len(genomewide) == 1 and int(genomewide[0]["n_sites"]) == 3, genomewide
+
+
 def main():
     rng = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
     g = np.array([[[0, 0], [0, 0], [1, 1], [1, 1]]], dtype=np.int8)
@@ -181,6 +231,7 @@ def main():
         print("WC FST FIXED-DIFFERENCE MISMATCH")
         sys.exit(1)
     with tempfile.TemporaryDirectory() as d:
+        check_fst_sites(d)
         masks, variants = make_data(d, rng)
         out = os.path.join(d, "out")
         subprocess.run([sys.executable, TOOL, "--vcf", os.path.join(d, "toy.vcf.gz"),
